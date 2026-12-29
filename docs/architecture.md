@@ -39,11 +39,14 @@ vibejson (typed codecs, streams, selection, indexes, ordered values)
     +-- x/jsoncmp    allocation-free JSON number/string comparison and escape streaming
     +-- x/jsonfields struct-field resolution
     +-- x/keyhash    object-key hashing and tape key-hash enrichment
+    +-- x/canonical  zero-alloc canonical JSON render/check, span certificates, fast ASCII SWAR path, and int/varint helpers
 ```
 
 The root package is the application API. `document` and `simd` are supporting
 pre-v1 surfaces. The `x/` packages are exported for shared implementation
-contracts and carry no compatibility promise. Database and persistence layers
+contracts and carry no compatibility promise (`x/canonical` sits above the root
+package to reuse `Index`, `Node.AppendText`, and `AppendStringBytes` without
+introducing an import cycle). Database and persistence layers
 live in [vibedb](https://github.com/thesyncim/vibedb).
 
 ## Typed codecs

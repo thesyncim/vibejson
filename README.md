@@ -314,10 +314,50 @@ per-operation contract and verify the exact path you depend on.
 | `github.com/thesyncim/vibejson/x/jsoncmp` | Allocation-free JSON number/string comparison and escape streaming | Unstable |
 | `github.com/thesyncim/vibejson/x/jsonfields` | `encoding/json`-compatible field resolution | Unstable |
 | `github.com/thesyncim/vibejson/x/keyhash` | Object-key hashing and tape key-hash enrichment | Unstable |
+| `github.com/thesyncim/vibejson/x/canonical` | Zero-alloc canonical JSON render/check, span certificates, fast ASCII SWAR path, and canonical int/varint helpers | Unstable |
 
 The `x/` packages are exported so sibling engines such as
 [vibedb](https://github.com/thesyncim/vibedb) can share the same low-level
 contracts. They are not a second recommended application API.
+
+### Canonical JSON helpers (`x/canonical`)
+
+`x/canonical` provides the storage-boundary canonicalization primitives extracted
+from `vibedb`:
+
+- `AppendIndexed` / `AppendIndexedSpans` / `SpanIndexOf` render or certify a
+  validated `vibejson.Index` using a caller-owned `Workspace` and `TokenSpan`
+  slice with zero steady-state allocations;
+- `IndexIsCanonical` / `IndexIsCanonicalValidatedTape` verify canonicality in a
+  single positional pass over the tape;
+- `AppendFastASCIISpans` / `AppendFastASCII` validate and canonicalize compact
+  printable-ASCII JSON objects in a single zero-allocation SWAR pass (with
+  `ScanPlainASCIIString` and `ScanASCIINumber` helpers); and
+- `IntValue`, `ExactDecimalInt64Value`, `AppendInt`, `AppendUint6`,
+  `AppendFixedUint8`, `AppendZigzagVarint`, and `DecodeZigzagVarint` handle
+  minimal decimal integers and fail-closed zigzag-varint payloads.
+
+Measured locally with `GOEXPERIMENT=simd go test -run '^$' -bench . -benchmem -benchtime=500ms -count=1 -cpu=1 ./x/canonical`
+on `darwin/arm64` (Apple M4 Max):
+
+| Benchmark | ns/op | MB/s | allocs/op |
+| --- | ---: | ---: | ---: |
+| `BenchmarkAppendIndexedCompetitive` | 5486 | 42.11 | 0 |
+| `BenchmarkAppendIndexedAlreadyCanonical` | 3524 | 65.56 | 0 |
+| `BenchmarkIndexIsCanonical/public` | 5198 | 44.44 | 0 |
+| `BenchmarkIndexIsCanonical/validated_tape` | 2108 | 109.58 | 0 |
+| `BenchmarkIndexIsCanonical/non_canonical` | 545.8 | 423.21 | 0 |
+| `BenchmarkFastVsSlowASCII/slow_build_and_render` | 5539 | 29.79 | 0 |
+| `BenchmarkFastVsSlowASCII/fast_ascii_spans` | 3099 | 53.25 | 0 |
+| `BenchmarkFastVsSlowASCII/fast_ascii` | 3800 | 43.42 | 0 |
+| `BenchmarkPrimitives/raw_canonical_ascii` | 298.1 | — | 0 |
+| `BenchmarkPrimitives/hex4_lower` | 26.22 | — | 0 |
+| `BenchmarkPrimitives/decode_zigzag_1b` | 17.77 | — | 0 |
+| `BenchmarkPrimitives/decode_zigzag_3b` | 23.17 | — | 0 |
+| `BenchmarkPrimitives/int_value` | 104.5 | — | 0 |
+
+(Single-run local measurements captured under shared-host load; treat alloc counts
+and relative fast-vs-slow ratios as the stable signal.)
 
 ## Performance and SIMD
 
