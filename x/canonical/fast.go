@@ -122,8 +122,9 @@ func AppendFastASCIISpans(
 // AppendFastASCII validates and canonicalizes a compact (no whitespace)
 // printable-ASCII JSON object in a single zero-allocation SWAR pass without
 // emitting token spans. Duplicate object keys are preserved in original
-// relative order. If ok && isCanon, src is already canonical and returned
-// without copying.
+// relative order. If ok && isCanon && len(dst) == 0, src is already canonical
+// and returned without copying; when len(dst) > 0, the canonical bytes are
+// appended to dst.
 //
 // dst's writable capacity must not overlap src.
 func AppendFastASCII(dst, src []byte, maxDepth int) (out []byte, isCanon, ok bool) {
@@ -132,7 +133,10 @@ func AppendFastASCII(dst, src []byte, maxDepth int) (out []byte, isCanon, ok boo
 		return dst, false, false
 	}
 	if len(src) == 2 {
-		return src, true, true
+		if len(dst) == 0 {
+			return src, true, true
+		}
+		return append(dst, src...), true, true
 	}
 	depthLimit := min(maxDepth, fastMaxDepth)
 	var st fastSWARState
@@ -143,15 +147,21 @@ func AppendFastASCII(dst, src []byte, maxDepth int) (out []byte, isCanon, ok boo
 		return dst, false, false
 	}
 	if st.allSorted {
-		return src, true, true
+		if len(dst) == 0 {
+			return src, true, true
+		}
+		return append(dst, src...), true, true
 	}
-	if cap(dst) < len(src) {
-		dst = make([]byte, 0, len(src))
+	base := len(dst)
+	if cap(dst)-base < len(src) {
+		grown := make([]byte, base, base+len(src))
+		copy(grown, dst)
+		dst = grown
 	}
-	out = dst[:len(src)]
+	out = dst[:base+len(src)]
 	var spanScratch [0]TokenSpan
-	off, _ := st.emitObjectInto(out, 0, src, spanScratch[:0], rootIdx, false)
-	return out[:off], false, true
+	off, _ := st.emitObjectInto(out[base:], 0, src, spanScratch[:0], rootIdx, false)
+	return out[:base+off], false, true
 }
 
 // ScanPlainASCIIString advances past a quoted printable-ASCII JSON string

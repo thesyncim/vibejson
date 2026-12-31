@@ -488,16 +488,38 @@ func TestAppendFastASCIIPreservesDuplicateOrderAndIsZeroAlloc(t *testing.T) {
 	if string(out) != want {
 		t.Fatalf("got %q, want %q", out, want)
 	}
-	// Already canonical returns src without copying.
+	// Already canonical returns src without copying when len(dst) == 0.
 	canon := []byte(want)
 	out2, isCanon2, ok2 := AppendFastASCII(dst[:0], canon, 8)
-	if !ok2 || !isCanon2 || !bytes.Equal(out2, canon) {
+	if !ok2 || !isCanon2 || !bytes.Equal(out2, canon) || &out2[0] != &canon[0] {
 		t.Fatalf("already-canonical got out=%q isCanon=%v ok=%v", out2, isCanon2, ok2)
 	}
-	// Empty object shortcut.
-	out3, isCanon3, ok3 := AppendFastASCII(dst[:0], []byte("{}"), 1)
-	if !ok3 || !isCanon3 || string(out3) != "{}" {
+	// Empty object shortcut returns src without copying when len(dst) == 0.
+	empty := []byte("{}")
+	out3, isCanon3, ok3 := AppendFastASCII(dst[:0], empty, 1)
+	if !ok3 || !isCanon3 || string(out3) != "{}" || &out3[0] != &empty[0] {
 		t.Fatalf("empty got out=%q isCanon=%v ok=%v", out3, isCanon3, ok3)
+	}
+	// Non-empty dst preserves existing prefix for unsorted, canonical, and empty inputs.
+	for _, tc := range []struct {
+		name      string
+		dst       []byte
+		src       []byte
+		want      string
+		wantCanon bool
+	}{
+		{"unsorted_spare", append(dst[:0], "p:"...), src, "p:" + want, false},
+		{"unsorted_grow", []byte("p:"), src, "p:" + want, false},
+		{"canon_spare", append(dst[:0], "p:"...), canon, "p:" + want, true},
+		{"canon_grow", []byte("p:"), canon, "p:" + want, true},
+		{"empty_spare", append(dst[:0], "p:"...), empty, "p:{}", true},
+		{"empty_grow", []byte("p:"), empty, "p:{}", true},
+	} {
+		got, ic, ok := AppendFastASCII(tc.dst, tc.src, 8)
+		if !ok || ic != tc.wantCanon || string(got) != tc.want {
+			t.Fatalf("%s: got out=%q isCanon=%v ok=%v, want out=%q isCanon=%v ok=true",
+				tc.name, got, ic, ok, tc.want, tc.wantCanon)
+		}
 	}
 	if allocs := testing.AllocsPerRun(500, func() {
 		_, _, ok := AppendFastASCII(dst[:0], src, 8)
@@ -627,6 +649,14 @@ func TestExactDecimalInt64Value(t *testing.T) {
 		{"", 0, false},
 		{"-", 0, false},
 		{"1e", 0, false},
+		{"1e+", 0, false},
+		{"1e-", 0, false},
+		{"1e+a", 0, false},
+		{"1e-a", 0, false},
+		{"1e1x", 0, false},
+		{"1e00a", 0, false},
+		{"1e+/", 0, false},
+		{"1e0000000000000000000", 1, true},
 		{"0", 0, true}, {"-0.0e999999999999999999999", 0, true},
 		{"1", 1, true}, {"1.0", 1, true}, {"10e-1", 1, true},
 		{"0.001e3", 1, true}, {"120e-1", 12, true},
