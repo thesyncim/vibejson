@@ -106,6 +106,9 @@ func ExactDecimalInt64Value(spelling []byte) (int64, bool) {
 			exponentNeg = spelling[i] == '-'
 			i++
 		}
+		if i >= len(spelling) {
+			return 0, false
+		}
 		for i < len(spelling) && spelling[i] == '0' {
 			i++
 		}
@@ -113,7 +116,11 @@ func ExactDecimalInt64Value(spelling []byte) (int64, bool) {
 			return 0, false
 		}
 		for ; i < len(spelling); i++ {
-			exponent = exponent*10 + int64(spelling[i]-'0')
+			d := spelling[i] - '0'
+			if d > 9 {
+				return 0, false
+			}
+			exponent = exponent*10 + int64(d)
 		}
 		if exponentNeg {
 			exponent = -exponent

@@ -48,6 +48,17 @@ func TestNumberEqual(t *testing.T) {
 		{"1.", "1"},
 		{"1e", "1"},
 		{"1e+", "1"},
+		{"abc", "abc"},
+		{"01", "01"},
+		{"-01", "-01"},
+		{"1e", "1e"},
+		{"1e+", "1e+"},
+		{"1e-", "1e-"},
+		{"1.", "1."},
+		{"-", "-"},
+		{"+1", "+1"},
+		{" 1", " 1"},
+		{"1 ", "1 "},
 	}
 	for _, pair := range notEqual {
 		if NumberEqual([]byte(pair[0]), []byte(pair[1])) {

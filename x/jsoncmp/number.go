@@ -293,9 +293,54 @@ func parseDecNumber(src []byte) (decNumber, bool) {
 // decimal digits. Empty or malformed inputs return false without panicking.
 func NumberEqual(a, b []byte) bool {
 	if len(a) != 0 && byteview.String(a) == byteview.String(b) {
-		return true
+		return validJSONNumber(a)
 	}
 	return numberEqualSlow(a, b)
+}
+
+func validJSONNumber(src []byte) bool {
+	n := len(src)
+	if n == 0 {
+		return false
+	}
+	i := 0
+	if src[i] == '-' {
+		i++
+		if i >= n {
+			return false
+		}
+	}
+	if src[i] == '0' {
+		i++
+	} else if src[i] >= '1' && src[i] <= '9' {
+		i = scanDigits(src, i+1)
+	} else {
+		return false
+	}
+	if i == n {
+		return true
+	}
+	if src[i] == '.' {
+		i++
+		fracStart := i
+		i = scanDigits(src, i)
+		if i == fracStart {
+			return false
+		}
+		if i == n {
+			return true
+		}
+	}
+	if src[i] != 'e' && src[i] != 'E' {
+		return false
+	}
+	i++
+	if i < n && (src[i] == '+' || src[i] == '-') {
+		i++
+	}
+	expStart := i
+	i = scanDigits(src, i)
+	return i != expStart && i == n
 }
 
 func numberEqualSlow(a, b []byte) bool {
